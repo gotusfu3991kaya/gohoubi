@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ごほうび食堂">
+<meta name="theme-color" content="#fff7ec">
+<title>ごほうび食堂</title>
+<style>
+:root{--bg:#fff7ec;--card:#fff;--main:#e8743b;--text:#3b2a1e;--sub:#8a7565;--soft:#f1e6da}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,"Hiragino Sans",sans-serif;background:var(--bg);color:var(--text);padding:env(safe-area-inset-top) 16px 40px}
+h1{font-size:20px;text-align:center;margin:16px 0 8px}
+h2{font-size:16px;margin:0 0 10px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+.two{display:flex;gap:8px}.two>div{flex:1;text-align:center}
+.big{font-size:30px;font-weight:bold;text-align:center}
+.mid{font-size:20px;font-weight:bold;color:var(--sub)}
+.sub{color:var(--sub);font-size:13px;text-align:center}
+input[type=number],input[type=text]{width:100%;font-size:16px;padding:10px;border:1px solid #ddd;border-radius:10px;margin-bottom:8px}
+button{font-size:16px;padding:12px;border:none;border-radius:12px;background:var(--main);color:#fff;font-weight:bold;width:100%;margin-top:4px}
+button.ghost{background:var(--soft);color:var(--text)}
+button:disabled{opacity:.4}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.photoBtn{display:block;background:var(--soft);text-align:center;padding:12px;border-radius:12px;font-weight:bold;margin:4px 0 8px;font-size:15px}
+.preview{width:100%;max-height:220px;object-fit:contain;border-radius:10px;margin-bottom:8px;display:none;background:#faf3ea}
+.bar{height:14px;background:var(--soft);border-radius:7px;overflow:hidden;margin:8px 0}
+.bar div{height:100%;background:var(--main);transition:width .5s}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.item{background:#faf3ea;border-radius:10px;padding:8px 4px;text-align:center;font-size:12px}
+.item.no{opacity:.3}
+.quest{background:#3b2a1e;color:#ffd9a8}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs button{margin:0;padding:8px;font-size:14px;background:var(--soft);color:var(--text)}
+.tabs button.on{background:var(--main);color:#fff}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.cell{position:relative;aspect-ratio:1;border-radius:8px;overflow:hidden;background:#faf3ea}
+.cell img{width:100%;height:100%;object-fit:cover}
+.cell .noimg{display:flex;align-items:center;justify-content:center;height:100%;font-size:32px}
+.cell span{position:absolute;left:0;right:0;bottom:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:2px 4px}
+.formula{display:flex;justify-content:space-around;text-align:center;font-size:13px;color:var(--sub);margin-bottom:6px}
+.formula b{display:block;font-size:16px;color:var(--text)}
+#checkResult{margin-top:8px;font-weight:bold;text-align:center}
+#viewer{position:fixed;inset:0;background:rgba(0,0,0,.92);display:none;flex-direction:column;align-items:center;justify-content:center;padding:20px;z-index:10;color:#fff;text-align:center}
+#viewer img{max-width:100%;max-height:75vh;border-radius:8px}
+#toast{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%) scale(.8);background:#fff;padding:24px;border-radius:20px;box-shadow:0 8px 30px rgba(0,0,0,.25);text-align:center;font-size:18px;font-weight:bold;opacity:0;pointer-events:none;transition:.3s;width:80%;z-index:20}
+#toast.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.ssr{color:#d4a017}.sr{color:#a050c8}.r{color:#3b82c4}
+</style>
+</head>
+<body>
+<h1>🍚 ごほうび食堂</h1>
+
+<div class="card">
+ <div class="two">
+  <div><div class="sub">確定貯金</div><div class="big" id="confirmed"></div></div>
+  <div><div class="sub">入金待ち</div><div class="mid" id="pending"></div></div>
+ </div>
+ <div class="sub" id="ticketInfo" style="margin-top:8px"></div>
+</div>
+
+<div class="card quest" id="questCard" hidden>
+ <h2>🐉 財宝を奪われた！</h2>
+ <div>あと <b id="questLeft"></b> 円入金して取り返そう（成功でチケット×3）</div>
+</div>
+
+<div class="card">
+ <h2>① ごはんを記録</h2>
+ <input id="mealPrice" type="number" inputmode="numeric" placeholder="使った金額（円）">
+ <label class="photoBtn">📷 ごはんの写真（任意）<input type="file" accept="image/*" hidden onchange="pick(this,'meal',1000)"></label>
+ <img id="mealPrev" class="preview">
+ <div class="row">
+  <button onclick="recordMeal('自炊')">🍳自炊</button>
+  <button onclick="recordMeal('コンビニ')">🏪コンビニ</button>
+  <button onclick="recordMeal('外食')">🍜外食</button>
+ </div>
+ <div class="sub" style="margin-top:8px">基準額 <span id="baseShow"></span>円との差額が「入金待ち」になります</div>
+</div>
+
+<div class="card">
+ <h2>② 銀行に入金して報告</h2>
+ <input id="depAmt" type="number" inputmode="numeric">
+ <label class="photoBtn">🏦 入金画面のスクショ（必須）<input type="file" accept="image/*" hidden onchange="pick(this,'dep',1400)"></label>
+ <img id="depPrev" class="preview">
+ <button onclick="reportDeposit()">入金を確定する</button>
+</div>
+
+<div class="card">
+ <h2>🏦 口座チェック</h2>
+ <div class="formula">
+  <div>元手<b id="seedShow"></b></div><div><b>＋</b></div>
+  <div>確定貯金<b id="confShow"></b></div><div><b>＝</b></div>
+  <div>口座にあるはず<b id="expected"></b></div>
+ </div>
+ <input id="balInput" type="number" inputmode="numeric" placeholder="銀行アプリの残高を入力">
+ <button class="ghost" onclick="checkBalance()">照らし合わせる</button>
+ <div id="checkResult"></div>
+</div>
+
+<div class="card">
+ <h2>ガチャ</h2>
+ <button id="gachaBtn" onclick="gacha()"></button>
+</div>
+
+<div class="card">
+ <h2>ごちそう目標</h2>
+ <div id="goalArea"></div>
+</div>
+
+<div class="card">
+ <h2>アルバム</h2>
+ <div class="tabs">
+  <button data-t="meal" onclick="setTab('meal')">🍚ごはん</button>
+  <button data-t="deposit" onclick="setTab('deposit')">🏦入金</button>
+  <button data-t="feast" onclick="setTab('feast')">🎉ごちそう</button>
+ </div>
+ <div class="album" id="album"></div>
+</div>
+
+<div class="card">
+ <h2>食材図鑑 <span class="sub" id="dexCount"></span></h2>
+ <div class="grid" id="dex"></div>
+</div>
+
+<div class="card">
+ <h2>お金を使った（引き出し）</h2>
+ <input id="withdrawAmt" type="number" inputmode="numeric" placeholder="金額（円）">
+ <button class="ghost" onclick="withdraw()">記録する</button>
+ <div class="sub" style="margin-top:6px">確定貯金から先に減り、足りない分は元手から減ります</div>
+</div>
+
+<div class="card">
+ <h2>設定・バックアップ</h2>
+ <input id="seedInput" type="number" inputmode="numeric" placeholder="元手（円）例：50000">
+ <button class="ghost" onclick="setSeed()">元手を設定</button>
+ <div class="sub" style="margin:6px 0 12px">元手はゲーム外のお金です。チケットや目標には数えません</div>
+ <input id="baseInput" type="number" inputmode="numeric" placeholder="1食の基準額（円）">
+ <button class="ghost" onclick="setBase()">基準額を変更</button>
+ <div class="row" style="margin-top:8px">
+  <button class="ghost" style="margin:4px 0 8px" onclick="exportData()">💾 書き出し</button>
+  <label class="photoBtn">📂 読み込み<input type="file" accept=".json,application/json" hidden onchange="importData(this)"></label>
+ </div>
+ <div class="sub">写真ごと保存されます。「ファイルに保存」を選んでね</div>
+</div>
+
+<div id="viewer" onclick="this.style.display='none'">
+ <img id="vImg"><div id="vText" style="margin-top:12px"></div>
+ <div style="color:#aaa;font-size:12px;margin-top:8px">タップで閉じる</div>
+</div>
+<div id="toast"></div>
+
+<script>
+const ITEMS=[
+ {n:"おにぎり",e:"🍙",r:"N"},{n:"味噌汁",e:"🥣",r:"N"},{n:"卵焼き",e:"🍳",r:"N"},
+ {n:"食パン",e:"🍞",r:"N"},{n:"バナナ",e:"🍌",r:"N"},{n:"納豆",e:"🫘",r:"N"},
+ {n:"唐揚げ",e:"🍗",r:"R"},{n:"カレー",e:"🍛",r:"R"},{n:"ラーメン",e:"🍜",r:"R"},
+ {n:"天ぷら",e:"🍤",r:"SR"},{n:"ステーキ",e:"🥩",r:"SR"},{n:"大トロ",e:"🍣",r:"SSR"}
+];
+const RATES={N:70,R:22,SR:7,SSR:1};
+const ICON={meal:"🍚",deposit:"🏦",feast:"🎉"};
+const KEY="gohoubi-v2";
+const $=id=>document.getElementById(id);
+const imgs={meal:null,dep:null,feast:null};
+let S=load(), tab="meal", cache=[];
+
+/* ---------- 保存 ---------- */
+function load(){
+ let s=null;
+ try{s=JSON.parse(localStorage.getItem(KEY));}catch(e){}
+ if(!s){
+  s={pending:0,confirmed:0,progress:0,tickets:0,base:1000,dex:{},goal:null,quest:null,feasts:[]};
+  try{const o=JSON.parse(localStorage.getItem("gohoubi-v1"));
+   if(o){s.pending=o.savings||0;s.tickets=o.tickets||0;s.progress=o.progress||0;s.base=o.base||1000;s.dex=o.dex||{};s.feasts=o.feasts||[];}
+  }catch(e){}
+ }
+ if(typeof s.seed!=="number")s.seed=0;
+ return s;
+}
+function save(){localStorage.setItem(KEY,JSON.stringify(S));render();}
+
+const dbp=new Promise((res,rej)=>{
+ const r=indexedDB.open("gohoubi",1);
+ r.onupgradeneeded=()=>r.result.createObjectStore("records",{keyPath:"id"});
+ r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+});
+async function dbPut(rec){const db=await dbp;return new Promise((res,rej)=>{const t=db.transaction("records","readwrite");t.objectStore("records").put(rec);t.oncomplete=res;t.onerror=()=>rej(t.error);});}
+async function dbAll(){const db=await dbp;return new Promise((res,rej)=>{const q=db.transaction("records").objectStore("records").getAll();q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);});}
+async function dbClear(){const db=await dbp;return new Promise((res,rej)=>{const t=db.transaction("records","readwrite");t.objectStore("records").clear();t.oncomplete=res;t.onerror=()=>rej(t.error);});}
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+
+/* ---------- 便利関数 ---------- */
+function yen(n){return Number(n).toLocaleString("ja-JP");}
+function today(){return new Date().toLocaleDateString("ja-JP");}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function toast(msg){const t=$("toast");t.innerHTML=msg;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2400);}
+
+function compress(file,max){
+ return new Promise((res,rej)=>{
+  const url=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{
+   const s=Math.min(1,max/Math.max(img.width,img.height));
+   const c=document.createElement("canvas");
+   c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+   c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+   URL.revokeObjectURL(url);res(c.toDataURL("image/jpeg",0.75));
+  };
+  img.onerror=()=>{URL.revokeObjectURL(url);rej();};
+  img.src=url;
+ });
+}
+async function pick(input,kind,max){
+ const f=input.files[0];
+ if(f){
+  try{imgs[kind]=await compress(f,max);showPrev(kind);}
+  catch(e){toast("画像を読み込めませんでした");}
+ }
+ input.value="";
+}
+function showPrev(kind){const p=$(kind+"Prev");if(!p)return;if(imgs[kind]){p.src=imgs[kind];p.style.display="block";}else{p.style.display="none";p.removeAttribute("src");}}
+function clearImg(kind){imgs[kind]=null;showPrev(kind);}
+
+/* ---------- ① ごはん ---------- */
+async function recordMeal(type){
+ const el=$("mealPrice");
+ if(el.value===""||Number(el.value)<0){toast("金額を入れてね");return;}
+ const price=Number(el.value),saved=Math.max(0,S.base-price);
+ try{await dbPut({id:Date.now(),kind:"meal",date:today(),mealType:type,price,saved,img:imgs.meal});}
+ catch(e){toast("保存に失敗しました");return;}
+ S.pending+=saved;el.value="";clearImg("meal");
+ toast(saved>0?`${type}ごはん記録！<br>入金待ち +${yen(saved)}円`:`${type}ごはん、記録したよ`);
+ save();
+}
+
+/* ---------- ② 入金 ---------- */
+async function reportDeposit(){
+ const el=$("depAmt"),n=Number(el.value);
+ if(!(n>0)){toast("入金した金額を入れてね");return;}
+ if(!imgs.dep){toast("入金画面のスクショを貼ってね");return;}
+ try{await dbPut({id:Date.now(),kind:"deposit",date:today(),amount:n,img:imgs.dep});}
+ catch(e){toast("保存に失敗しました");return;}
+ el.value="";clearImg("dep");
+ S.pending=Math.max(0,S.pending-n);S.confirmed+=n;S.progress+=n;
+ let got=0;while(S.progress>=500){S.progress-=500;S.tickets++;got++;}
+ let msg=`💰 ${yen(n)}円 入金確定！`;
+ if(got)msg+=`<br>🎟 チケット×${got}`;
+ if(S.quest){S.quest-=n;if(S.quest<=0){S.quest=null;S.tickets+=3;msg+="<br>⚔️ 財宝を取り返した！<br>ボーナスチケット×3";}}
+ toast(msg);save();
+}
+
+/* ---------- 口座チェック ---------- */
+function checkBalance(){
+ const el=$("balInput");
+ if(el.value===""){toast("銀行アプリの残高を入れてね");return;}
+ const diff=Number(el.value)-(S.seed+S.confirmed);
+ const r=$("checkResult");
+ if(diff===0)r.textContent="✅ ぴったり一致！";
+ else if(diff>0)r.textContent=`口座のほうが ${yen(diff)}円 多いよ（利息や、報告し忘れの入金かも）`;
+ else r.textContent=`口座のほうが ${yen(-diff)}円 少ないよ（記録し忘れの出金がないか確認してね）`;
+}
+
+/* ---------- ガチャ ---------- */
+function gacha(){
+ if(S.tickets<1)return;
+ S.tickets--;
+ let x=Math.random()*100,rare="N";
+ for(const [r,p] of Object.entries(RATES)){if(x<p){rare=r;break;}x-=p;}
+ const pool=ITEMS.filter(i=>i.r===rare),it=pool[Math.floor(Math.random()*pool.length)];
+ const isNew=!S.dex[it.n];
+ S.dex[it.n]=(S.dex[it.n]||0)+1;
+ toast(`<div style="font-size:56px">${it.e}</div><span class="${rare.toLowerCase()}">${rare}</span> ${it.n}${isNew?"<br>✨NEW!":""}`);
+ save();
+}
+
+/* ---------- ごちそう ---------- */
+function renderGoal(){
+ const a=$("goalArea");
+ const list=S.feasts.length?`<div class="sub" style="margin-top:10px;text-align:left">これまでのごちそう：<br>${S.feasts.map(f=>`${f.date} ${esc(f.name)}`).join("<br>")}</div>`:"";
+ if(!S.goal){
+  a.innerHTML=`<input id="gName" type="text" placeholder="例：焼肉">
+   <input id="gAmt" type="number" inputmode="numeric" placeholder="金額（円）">
+   <button onclick="setGoal()">目標にする</button>`+list;
+  return;
+ }
+ const pct=Math.min(100,Math.floor(S.confirmed/S.goal.amount*100));
+ a.innerHTML=`<div><b>${esc(S.goal.name)}</b>（${yen(S.goal.amount)}円）</div>
+  <div class="bar"><div style="width:${pct}%"></div></div>
+  <div class="sub">確定貯金で ${pct}%</div>
+  ${pct>=100?`<label class="photoBtn">📷 ごちそうの写真（任意）<input type="file" accept="image/*" hidden onchange="pick(this,'feast',1000)"></label><img id="feastPrev" class="preview">`:""}
+  <button ${pct<100?"disabled":""} onclick="eatFeast()">🎉 ごちそうを食べた！</button>
+  <button class="ghost" onclick="cancelGoal()">目標を取り消す</button>`+list;
+ showPrev("feast");
+}
+function setGoal(){
+ const name=$("gName").value.trim(),amount=Number($("gAmt").value);
+ if(!name||!(amount>0)){toast("名前と金額を入れてね");return;}
+ S.goal={name,amount};save();
+}
+function cancelGoal(){if(confirm("目標を取り消す？")){S.goal=null;save();}}
+async function eatFeast(){
+ const g=S.goal;
+ try{await dbPut({id:Date.now(),kind:"feast",date:today(),name:g.name,amount:g.amount,img:imgs.feast});}
+ catch(e){toast("保存に失敗しました");return;}
+ imgs.feast=null;
+ S.confirmed=Math.max(0,S.confirmed-g.amount);
+ S.feasts.push({name:g.name,date:today()});
+ toast(`🎉 ${esc(g.name)}、最高だったね！`);
+ S.goal=null;save();
+}
+
+/* ---------- 引き出し ---------- */
+function withdraw(){
+ const el=$("withdrawAmt"),n=Number(el.value);
+ if(!(n>0))return;
+ el.value="";
+ const fromConf=Math.min(S.confirmed,n);
+ S.confirmed-=fromConf;
+ S.seed=Math.max(0,S.seed-(n-fromConf));
+ S.quest=(S.quest||0)+n;
+ toast("🐉 ドラゴンに財宝を奪われた…！<br>取り返しにいこう");
+ save();
+}
+
+/* ---------- アルバム ---------- */
+function setTab(t){tab=t;renderAlbum();}
+function label(r){
+ if(r.kind==="meal")return `${r.mealType} ${yen(r.price)}円`;
+ if(r.kind==="deposit")return `入金 ${yen(r.amount)}円`;
+ return esc(r.name);
+}
+async function renderAlbum(){
+ document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===tab));
+ try{cache=(await dbAll()).filter(r=>r.kind===tab).sort((a,b)=>b.id-a.id);}catch(e){cache=[];}
+ $("album").innerHTML=cache.length?cache.map(r=>`<div class="cell" onclick="view(${r.id})">
+  ${r.img?`<img src="${r.img}">`:`<div class="noimg">${ICON[r.kind]}</div>`}
+  <span>${r.date} ${label(r)}</span></div>`).join("")
+  :`<div class="sub" style="grid-column:1/-1">まだ記録がありません</div>`;
+}
+function view(id){
+ const r=cache.find(x=>x.id===id);if(!r)return;
+ const im=$("vImg");
+ if(r.img){im.src=r.img;im.style.display="block";}else{im.style.display="none";}
+ $("vText").innerHTML=`${r.date}<br>${label(r)}`;
+ $("viewer").style.display="flex";
+}
+
+/* ---------- 設定・バックアップ ---------- */
+function setSeed(){
+ const el=$("seedInput");
+ if(el.value===""||Number(el.value)<0)return;
+ const n=Number(el.value);
+ if(S.seed>0&&!confirm(`元手を${yen(S.seed)}円から${yen(n)}円に変更しますか？`))return;
+ S.seed=n;el.value="";toast(`元手を${yen(n)}円にしたよ`);save();
+}
+function setBase(){
+ const el=$("baseInput"),n=Number(el.value);
+ if(!(n>0))return;
+ S.base=n;el.value="";toast(`基準額を${yen(n)}円にしたよ`);save();
+}
+async function exportData(){
+ const data={state:S,records:await dbAll()};
+ const name=`gohoubi-backup-${new Date().toISOString().slice(0,10)}.json`;
+ const file=new File([JSON.stringify(data)],name,{type:"application/json"});
+ if(navigator.canShare&&navigator.canShare({files:[file]})){
+  try{await navigator.share({files:[file]});}catch(e){}
+ }else{
+  const a=document.createElement("a");a.href=URL.createObjectURL(file);a.download=name;a.click();
+ }
+}
+async function importData(input){
+ const f=input.files[0];input.value="";
+ if(!f||!confirm("今のデータを上書きして読み込みますか？"))return;
+ try{
+  const d=JSON.parse(await f.text());
+  if(!d.state||!Array.isArray(d.records))throw 0;
+  await dbClear();
+  for(const r of d.records)await dbPut(r);
+  S=d.state;if(typeof S.seed!=="number")S.seed=0;
+  save();toast("読み込んだよ");
+ }catch(e){toast("読み込めませんでした");}
+}
+
+/* ---------- 画面 ---------- */
+function render(){
+ $("confirmed").textContent=yen(S.confirmed)+"円";
+ $("pending").textContent=yen(S.pending)+"円";
+ $("ticketInfo").textContent=`🎟 チケット ${S.tickets}枚 ／ 次まで入金あと${yen(500-S.progress)}円`;
+ $("seedShow").textContent=yen(S.seed)+"円";
+ $("confShow").textContent=yen(S.confirmed)+"円";
+ $("expected").textContent=yen(S.seed+S.confirmed)+"円";
+ $("checkResult").textContent="";
+ $("baseShow").textContent=yen(S.base);
+ $("depAmt").placeholder=`入金した金額（入金待ち ${yen(S.pending)}円）`;
+ const g=$("gachaBtn");g.disabled=S.tickets<1;g.textContent=`ガチャを回す（${S.tickets}枚）`;
+ $("questCard").hidden=!S.quest;
+ if(S.quest)$("questLeft").textContent=yen(S.quest);
+ const got=ITEMS.filter(i=>S.dex[i.n]).length;
+ $("dexCount").textContent=`${got}/${ITEMS.length}`;
+ $("dex").innerHTML=ITEMS.map(i=>S.dex[i.n]
+  ?`<div class="item"><div style="font-size:28px">${i.e}</div>${i.n}<br><span class="${i.r.toLowerCase()}">${i.r}</span> ×${S.dex[i.n]}</div>`
+  :`<div class="item no"><div style="font-size:28px">❔</div>？？？</div>`).join("");
+ renderGoal();
+ renderAlbum();
+}
+render();
+</script>
+</body>
+</html>
